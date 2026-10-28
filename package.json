@@ -1,0 +1,12 @@
+{
+  "name": "bunian-jokna-kasir-stok",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplikasi kasir dan stok Bunian Jokna",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
