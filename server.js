@@ -222,6 +222,7 @@ async function api(req,res,url) {
   const session=await findSession(req);
   if(!session)return json(res,401,{error:'Silakan login terlebih dahulu'});
   const storeId=Number(session.store_id);
+  if(url.pathname==='/api/profile'&&req.method==='PUT'){const body=await readBody(req),storeName=typeof body.storeName==='string'?body.storeName.trim():'';if(!storeName||storeName.length>80)return json(res,400,{error:'Nama toko harus 1–80 karakter'});await db.prepare('UPDATE stores SET name=? WHERE id=?').run(storeName,storeId);return json(res,200,{storeName})}
   if(url.pathname==='/api/products'&&req.method==='GET')return json(res,200,await getProducts.all(storeId));
   if(url.pathname==='/api/reports'&&req.method==='GET'){
     const from=url.searchParams.get('from'),to=url.searchParams.get('to');
