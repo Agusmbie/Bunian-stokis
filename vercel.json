@@ -6,5 +6,8 @@
       "source": "/api/:path*",
       "destination": "/api?route=:path*"
     }
+  ],
+  "regions": [
+    "syd1"
   ]
 }
