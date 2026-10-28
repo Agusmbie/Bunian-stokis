@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 node_modules/
-kasir*.sqlite
-kasir*.sqlite-*
+.vercel/
+kasir*.sqlite*

@@ -35,12 +35,18 @@ Salin `.env.example` menjadi `.env`, lalu isi SMTP email pengirim. Contoh menggu
 - Cetak laporan dan cetak banyak resi terpilih sekaligus pada thermal 58 mm.
 - Ekspor daftar stok ke CSV.
 
-Database dibuat otomatis sebagai `kasir.sqlite` di folder proyek. Produk contoh dimasukkan saat database pertama kali dibuat. Jangan hapus file database jika ingin mempertahankan data.
+Database lokal dibuat otomatis sebagai `kasir.sqlite` di folder proyek. Produk contoh dibuat saat akun toko pertama didaftarkan ke database yang masih kosong. Jangan hapus file database jika ingin mempertahankan data.
 
-Logo toko tersimpan di `assets/bunian-jokna-logo.png`.
+Logo toko tersimpan di `public/assets/bunian-jokna-logo.png`.
 
-## GitHub dan deploy otomatis
+## Deploy otomatis
 
-Project ini siap dijalankan sebagai layanan Node.js. `npm start` menjalankan server. Versi Node.js minimal 22.13 diperlukan. Pada hosting, arahkan `DB_PATH` ke file di dalam disk persisten (contoh Render: `/var/data/kasir.sqlite`) dan gunakan `HOST=0.0.0.0`. Simpan `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, dan `SMTP_FROM` sebagai environment variables rahasia di dashboard hosting; jangan masukkan `.env` ke GitHub.
+Hubungkan repository GitHub ke Vercel dan aktifkan auto deploy untuk branch `main`. Setiap `git push` baru akan memicu deploy. Ikuti pengaturan database Turso dan environment variables di bagian berikut. File `.env` dan database SQLite lokal tidak diunggah.
 
-Untuk deploy otomatis, hubungkan repository GitHub ke layanan hosting sebagai Web Service, set build command `npm install` dan start command `npm start`, pilih auto deploy saat push ke branch utama, serta pasang persistent disk pada direktori yang berisi `DB_PATH`. Tanpa disk persisten, file SQLite dapat hilang saat restart atau deploy. Akun dan data yang sekarang ada di perangkat lokal tidak otomatis berpindah ke hosting; database harus dipindahkan secara terpisah setelah layanan siap.
+## Deploy Vercel dengan Turso
+
+Project menyajikan frontend dari folder `public/` dan API melalui Vercel Function. Database lokal tetap memakai `kasir.sqlite`; pada Vercel, sambungkan Turso Cloud agar aplikasi memakai database jarak jauh. Setelah Turso terhubung ke project Vercel, pastikan variabel `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` tersedia untuk Production, Preview, dan Development sesuai kebutuhan.
+
+Tambahkan konfigurasi SMTP sebagai Environment Variables di Vercel (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) agar OTP email berfungsi. Jangan commit `.env` atau token.
+
+Database Turso yang baru terhubung terpisah dari database SQLite perangkat ini. Akun, produk, dan transaksi lokal tidak disalin otomatis; akun harus didaftarkan ulang pada situs deploy. Produk contoh dibuat pada database baru saat akun pertama kali didaftarkan.
