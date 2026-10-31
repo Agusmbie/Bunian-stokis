@@ -27,6 +27,8 @@ raw.exec(`
   CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
+    sku TEXT NOT NULL DEFAULT '',
+    cost_price INTEGER,
     category TEXT NOT NULL,
     emoji TEXT NOT NULL DEFAULT '📦',
     price INTEGER NOT NULL CHECK(price >= 0),
@@ -83,6 +85,8 @@ const pendingColumns=raw.prepare('PRAGMA table_info(pending_registrations)').all
 if(!pendingColumns.some(column=>column.name==='store_name'))raw.exec("ALTER TABLE pending_registrations ADD COLUMN store_name TEXT NOT NULL DEFAULT 'Toko'");
 const productColumns=raw.prepare('PRAGMA table_info(products)').all();
 if(!productColumns.some(column=>column.name==='store_id'))raw.exec('ALTER TABLE products ADD COLUMN store_id INTEGER REFERENCES stores(id)');
+if(!raw.prepare('PRAGMA table_info(products)').all().some(column=>column.name==='sku'))raw.exec("ALTER TABLE products ADD COLUMN sku TEXT NOT NULL DEFAULT ''");
+if(!raw.prepare('PRAGMA table_info(products)').all().some(column=>column.name==='cost_price'))raw.exec('ALTER TABLE products ADD COLUMN cost_price INTEGER');
 if(!raw.prepare('PRAGMA table_info(products)').all().some(column=>column.name==='type'))raw.exec("ALTER TABLE products ADD COLUMN type TEXT NOT NULL DEFAULT ''");
 if(!raw.prepare('PRAGMA table_info(products)').all().some(column=>column.name==='model'))raw.exec("ALTER TABLE products ADD COLUMN model TEXT NOT NULL DEFAULT ''");
 const currentTransactionColumns=raw.prepare('PRAGMA table_info(transactions)').all();
@@ -104,6 +108,10 @@ if (!transactionColumns.some(column => column.name === 'paid')) {
 if (!transactionColumns.some(column => column.name === 'change_amount')) {
   raw.exec('ALTER TABLE transactions ADD COLUMN change_amount INTEGER NOT NULL DEFAULT 0');
 }
+if(!currentTransactionColumns.some(column=>column.name==='external_ref'))raw.exec("ALTER TABLE transactions ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");
+raw.exec("CREATE UNIQUE INDEX IF NOT EXISTS products_store_sku_unique ON products(store_id, sku COLLATE NOCASE) WHERE sku <> ''");
+raw.exec("CREATE UNIQUE INDEX IF NOT EXISTS transactions_store_external_ref_unique ON transactions(store_id, external_ref COLLATE NOCASE) WHERE external_ref <> ''");
+const productStores=raw.prepare('SELECT DISTINCT store_id FROM products WHERE store_id IS NOT NULL').all();for(const store of productStores){const rows=raw.prepare('SELECT id,sku FROM products WHERE store_id=? ORDER BY created_at,id').all(store.store_id);let max=rows.reduce((n,row)=>{const match=String(row.sku||'').match(/^P(\d+)$/);return match?Math.max(n,Number(match[1])):n},0);for(const row of rows){if(!/^P\d+$/.test(String(row.sku||''))){max++;raw.prepare('UPDATE products SET sku=? WHERE store_id=? AND id=?').run('P'+String(max).padStart(3,'0'),store.store_id,row.id)}}}
 
 return raw;
 }
@@ -113,17 +121,17 @@ const db=makeDb(USE_TURSO?tursoClient:localDb,USE_TURSO);
 const databaseReady=USE_TURSO?(async()=>{await tursoClient.batch([
 "CREATE TABLE IF NOT EXISTS stores(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
 "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL UNIQUE,password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,store_id INTEGER REFERENCES stores(id))",
-"CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,type TEXT NOT NULL DEFAULT '',model TEXT NOT NULL DEFAULT '',emoji TEXT NOT NULL DEFAULT '📦',price INTEGER NOT NULL CHECK(price>=0),stock INTEGER NOT NULL CHECK(stock>=0),image TEXT,store_id INTEGER REFERENCES stores(id),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
-"CREATE TABLE IF NOT EXISTS transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,total INTEGER NOT NULL CHECK(total>=0),paid INTEGER NOT NULL DEFAULT 0,change_amount INTEGER NOT NULL DEFAULT 0,items_json TEXT NOT NULL,store_id INTEGER REFERENCES stores(id))",
+"CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT NOT NULL DEFAULT '',cost_price INTEGER,category TEXT NOT NULL,type TEXT NOT NULL DEFAULT '',model TEXT NOT NULL DEFAULT '',emoji TEXT NOT NULL DEFAULT '📦',price INTEGER NOT NULL CHECK(price>=0),stock INTEGER NOT NULL CHECK(stock>=0),image TEXT,store_id INTEGER REFERENCES stores(id),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+"CREATE TABLE IF NOT EXISTS transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,total INTEGER NOT NULL CHECK(total>=0),paid INTEGER NOT NULL DEFAULT 0,change_amount INTEGER NOT NULL DEFAULT 0,items_json TEXT NOT NULL,store_id INTEGER REFERENCES stores(id),external_ref TEXT NOT NULL DEFAULT '')",
 "CREATE TABLE IF NOT EXISTS auth_sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL)",
 "CREATE TABLE IF NOT EXISTS pending_registrations(email TEXT PRIMARY KEY,password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,store_name TEXT NOT NULL DEFAULT 'Toko',code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)",
 "CREATE TABLE IF NOT EXISTS password_resets(email TEXT PRIMARY KEY,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)"
-])})():Promise.resolve();
+]) ;const productColumns=await tursoClient.execute('PRAGMA table_info(products)');if(!productColumns.rows.some(column=>column.name==='sku'))await tursoClient.execute("ALTER TABLE products ADD COLUMN sku TEXT NOT NULL DEFAULT ''");if(!productColumns.rows.some(column=>column.name==='cost_price'))await tursoClient.execute('ALTER TABLE products ADD COLUMN cost_price INTEGER');const transactionColumns=await tursoClient.execute('PRAGMA table_info(transactions)');if(!transactionColumns.rows.some(column=>column.name==='external_ref'))await tursoClient.execute("ALTER TABLE transactions ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");await tursoClient.execute("CREATE UNIQUE INDEX IF NOT EXISTS products_store_sku_unique ON products(store_id,sku COLLATE NOCASE) WHERE sku <> ''");await tursoClient.execute("CREATE UNIQUE INDEX IF NOT EXISTS transactions_store_external_ref_unique ON transactions(store_id,external_ref COLLATE NOCASE) WHERE external_ref <> ''");const productStores=await tursoClient.execute('SELECT DISTINCT store_id FROM products WHERE store_id IS NOT NULL');for(const store of productStores.rows){const rows=await tursoClient.execute({sql:'SELECT id,sku FROM products WHERE store_id=? ORDER BY created_at,id',args:[store.store_id]});let max=0;for(const row of rows.rows){const match=String(row.sku||'').match(/^P(\d+)$/);if(match)max=Math.max(max,Number(match[1]))}for(const row of rows.rows){if(!/^P\d+$/.test(String(row.sku||''))){max++;await tursoClient.execute({sql:'UPDATE products SET sku=? WHERE store_id=? AND id=?',args:['P'+String(max).padStart(3,'0'),store.store_id,row.id]})}}}})():Promise.resolve();
 const initialProducts=[['p1','Kopi Arabika','Minuman','☕',18000,24],['p2','Roti Cokelat','Makanan','🥐',12000,4],['p3','Teh Lemon','Minuman','🍋',10000,18],['p4','Keripik Kentang','Camilan','🥔',9000,31],['p5','Susu Oat','Minuman','🥛',22000,3],['p6','Donat Gula','Makanan','🍩',8000,14],['p7','Air Mineral','Minuman','💧',5000,40],['p8','Brownies','Makanan','🍫',15000,9],['p9','Granola Bar','Camilan','🍪',11000,2]];
-const getProducts=db.prepare('SELECT id,name,category,type,model,emoji,price,stock,image FROM products WHERE store_id=? ORDER BY name COLLATE NOCASE');
-const productById=db.prepare('SELECT id,name,category,type,model,emoji,price,stock,image FROM products WHERE store_id=? AND id=?');
-const insertProduct=db.prepare('INSERT INTO products(id,name,category,type,model,emoji,price,stock,image,store_id) VALUES(?,?,?,?,?,?,?,?,?,?)');
-const updateProduct=db.prepare('UPDATE products SET name=?,category=?,type=?,model=?,emoji=?,price=?,stock=?,image=? WHERE store_id=? AND id=?');
+const getProducts=db.prepare('SELECT id,name,sku,cost_price AS costPrice,category,type,model,emoji,price,stock,image FROM products WHERE store_id=? ORDER BY name COLLATE NOCASE');
+const productById=db.prepare('SELECT id,name,sku,cost_price AS costPrice,category,type,model,emoji,price,stock,image FROM products WHERE store_id=? AND id=?');
+const insertProduct=db.prepare('INSERT INTO products(id,name,sku,cost_price,category,type,model,emoji,price,stock,image,store_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+const updateProduct=db.prepare('UPDATE products SET name=?,sku=?,cost_price=?,category=?,type=?,model=?,emoji=?,price=?,stock=?,image=? WHERE store_id=? AND id=?');
 const deleteProduct=db.prepare('DELETE FROM products WHERE store_id=? AND id=?');
 const dailySummary=db.prepare("SELECT COALESCE(SUM(total),0) AS sales,COUNT(*) AS transactions FROM transactions WHERE store_id=? AND date(created_at,'+7 hours')=date('now','+7 hours')");
 const scalar=db.prepare('SELECT COUNT(*) AS count FROM products WHERE store_id=?');
@@ -141,8 +149,10 @@ function readBody(req) {
     req.on('error',reject);
   });
 }
+async function nextSku(storeId){const rows=await db.prepare('SELECT sku FROM products WHERE store_id=?').all(storeId),sales=await db.prepare('SELECT items_json AS itemsJson FROM transactions WHERE store_id=?').all(storeId);let max=0;const see=sku=>{const match=String(sku||'').match(/^P(\d+)$/);if(match)max=Math.max(max,Number(match[1]))};for(const row of rows)see(row.sku);for(const sale of sales){try{for(const item of JSON.parse(sale.itemsJson))see(item.sku)}catch{}}return 'P'+String(max+1).padStart(3,'0')}
+async function duplicateVariant(storeId,p,excludeId=''){return db.prepare("SELECT id FROM products WHERE store_id=? AND lower(trim(name))=lower(trim(?)) AND lower(trim(type))=lower(trim(?)) AND lower(trim(model))=lower(trim(?)) AND id<>? LIMIT 1").get(storeId,p.name,p.type||'',p.model||'',excludeId)}
 function validProduct(p) {
-  return p && typeof p.name==='string' && p.name.trim() && typeof p.category==='string' && p.category.trim()
+  return p && typeof p.name==='string' && p.name.trim() && (p.sku===undefined || (typeof p.sku==='string' && p.sku.trim().length<=80)) && Number.isSafeInteger(Number(p.costPrice)) && Number(p.costPrice)>=0 && typeof p.category==='string' && p.category.trim()
     && Number.isSafeInteger(Number(p.price)) && Number(p.price)>=0
     && Number.isSafeInteger(Number(p.stock)) && Number(p.stock)>=0
     && (p.type===undefined || (typeof p.type==='string' && p.type.trim().length<=80))
@@ -228,8 +238,8 @@ async function api(req,res,url) {
     const from=url.searchParams.get('from'),to=url.searchParams.get('to');
     const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00Z'));
     if(!validDate(from)||!validDate(to)||from>to)return json(res,400,{error:'Rentang tanggal tidak valid'});
-    const rows=await db.prepare("SELECT id,created_at AS createdAt,total,paid,change_amount AS change,items_json AS itemsJson FROM transactions WHERE store_id=? AND date(created_at,'+7 hours') BETWEEN ? AND ? ORDER BY created_at DESC,id DESC").all(storeId,from,to);
-    return json(res,200,rows.map(row=>({id:Number(row.id),createdAt:row.createdAt,total:Number(row.total),paid:Number(row.paid),change:Number(row.change),items:JSON.parse(row.itemsJson)})));
+    const rows=await db.prepare("SELECT id,created_at AS createdAt,total,paid,change_amount AS change,items_json AS itemsJson,external_ref AS externalRef FROM transactions WHERE store_id=? AND date(created_at,'+7 hours') BETWEEN ? AND ? ORDER BY created_at DESC,id DESC").all(storeId,from,to);
+    return json(res,200,rows.map(row=>({id:Number(row.id),createdAt:row.createdAt,total:Number(row.total),paid:Number(row.paid),change:Number(row.change),externalRef:row.externalRef||'',items:JSON.parse(row.itemsJson)})));
   }
   if(url.pathname==='/api/summary'&&req.method==='GET'){
     const [summary,productCount,lowCount]=await Promise.all([dailySummary.get(storeId),scalar.get(storeId),lows.get(storeId)]);
@@ -237,16 +247,15 @@ async function api(req,res,url) {
   }
   if(url.pathname==='/api/products'&&req.method==='POST'){
     const p=await readBody(req);if(!validProduct(p))return json(res,400,{error:'Data produk tidak valid'});
-    const product={id:'p'+Date.now()+Math.random().toString(36).slice(2,6),name:p.name.trim(),category:p.category.trim(),type:String(p.type||'').trim(),model:String(p.model||'').trim(),emoji:String(p.emoji||'📦').slice(0,8),price:Number(p.price),stock:Number(p.stock),image:p.image||null};
-    await insertProduct.run(product.id,product.name,product.category,product.type,product.model,product.emoji,product.price,product.stock,product.image,storeId);
+    const normalized={...p,name:p.name.trim(),type:String(p.type||'').trim(),model:String(p.model||'').trim()};if(await duplicateVariant(storeId,normalized))return json(res,409,{error:'Produk dengan nama, tipe motor, dan variasi ini sudah ada. Edit produk yang sudah terdaftar.'});const product={id:'p'+Date.now()+Math.random().toString(36).slice(2,6),name:normalized.name,sku:await nextSku(storeId),costPrice:Number(p.costPrice),category:p.category.trim(),type:normalized.type,model:normalized.model,emoji:String(p.emoji||'📦').slice(0,8),price:Number(p.price),stock:Number(p.stock),image:p.image||null};
+    try{await insertProduct.run(product.id,product.name,product.sku,product.costPrice,product.category,product.type,product.model,product.emoji,product.price,product.stock,product.image,storeId)}catch(error){if(/unique/i.test(error.message))return json(res,409,{error:'Kombinasi nama, tipe motor, dan variasi ini sudah terdaftar. Pilih produk yang sudah ada.'});throw error}
     return json(res,201,product);
   }
   const productMatch=url.pathname.match(/^\/api\/products\/([^/]+)$/);
   if(productMatch){
     const id=decodeURIComponent(productMatch[1]);
     if(req.method==='PUT'){
-      const p=await readBody(req);if(!validProduct(p))return json(res,400,{error:'Data produk tidak valid'});
-      const result=await updateProduct.run(p.name.trim(),p.category.trim(),String(p.type||'').trim(),String(p.model||'').trim(),String(p.emoji||'📦').slice(0,8),Number(p.price),Number(p.stock),p.image||null,storeId,id);
+      const p=await readBody(req);if(!validProduct(p))return json(res,400,{error:'Data produk tidak valid'});const current=await productById.get(storeId,id);if(!current)return json(res,404,{error:'Produk tidak ditemukan'});const normalized={...p,name:p.name.trim(),type:String(p.type||'').trim(),model:String(p.model||'').trim()};if(await duplicateVariant(storeId,normalized,id))return json(res,409,{error:'Produk dengan nama, tipe motor, dan variasi ini sudah ada. Edit produk yang sudah terdaftar.'});const sku=/^P\d+$/.test(String(current.sku||''))?current.sku:await nextSku(storeId);let result;try{result=await updateProduct.run(normalized.name,sku,Number(p.costPrice),p.category.trim(),normalized.type,normalized.model,String(p.emoji||'📦').slice(0,8),Number(p.price),Number(p.stock),p.image||null,storeId,id)}catch(error){if(/unique/i.test(error.message))return json(res,409,{error:'Kode SKU sudah dipakai. Coba simpan kembali.'});throw error}
       return result.changes?json(res,200,await productById.get(storeId,id)):json(res,404,{error:'Produk tidak ditemukan'});
     }
     if(req.method==='DELETE'){
@@ -255,16 +264,19 @@ async function api(req,res,url) {
     }
   }
   if(url.pathname==='/api/checkout'&&req.method==='POST'){
-    const body=await readBody(req),items=body.items,paid=Number(body.paid);
+    const body=await readBody(req),items=body.items,paid=Number(body.paid),externalRef=String(body.externalRef||'').trim().toUpperCase();
     if(!items||typeof items!=='object'||Array.isArray(items)||!Object.keys(items).length)return json(res,400,{error:'Keranjang kosong'});
     if(!Number.isSafeInteger(paid)||paid<0)return json(res,400,{error:'Nominal pembayaran tidak valid'});
+    if(externalRef.length>100)return json(res,400,{error:'Nomor pesanan/resi maksimal 100 karakter'});
+    if(externalRef&&await db.prepare('SELECT id FROM transactions WHERE store_id=? AND external_ref=? COLLATE NOCASE').get(storeId,externalRef))return json(res,409,{error:'Nomor pesanan/resi ini sudah pernah dicatat'});
     let total=0;const lines=[];
     for(const [id,qty] of Object.entries(items)){
       if(!Number.isSafeInteger(qty)||qty<1)return json(res,400,{error:'Jumlah barang tidak valid'});
       const p=await productById.get(storeId,id);
       if(!p)return json(res,404,{error:'Produk tidak ditemukan'});
+      if(p.costPrice===null||p.costPrice===undefined)return json(res,409,{error:'Isi harga beli produk ini dulu agar laporan laba akurat'});
       if(Number(p.stock)<qty)return json(res,409,{error:'Stok '+p.name+' tidak mencukupi'});
-      total+=Number(p.price)*qty;lines.push({id,name:p.name,type:p.type||'',model:p.model||'',price:Number(p.price),qty});
+      total+=Number(p.price)*qty;lines.push({id,name:p.name,sku:p.sku||'',type:p.type||'',model:p.model||'',price:Number(p.price),costPrice:p.costPrice===null||p.costPrice===undefined?null:Number(p.costPrice),qty});
     }
     if(paid<total)return json(res,400,{error:'Uang yang diterima kurang dari total belanja'});
     const change=paid-total,createdAt=new Date().toISOString();
@@ -274,10 +286,10 @@ async function api(req,res,url) {
           const result=await tx.prepare('UPDATE products SET stock=stock-? WHERE store_id=? AND id=? AND stock>=?').run(line.qty,storeId,line.id,line.qty);
           if(!result.changes)throw new Error('Stok berubah. Muat ulang lalu coba lagi.');
         }
-        return tx.prepare('INSERT INTO transactions(created_at,total,paid,change_amount,items_json,store_id) VALUES(?,?,?,?,?,?)').run(createdAt,total,paid,change,JSON.stringify(lines),storeId);
+        return tx.prepare('INSERT INTO transactions(created_at,total,paid,change_amount,items_json,store_id,external_ref) VALUES(?,?,?,?,?,?,?)').run(createdAt,total,paid,change,JSON.stringify(lines),storeId,externalRef);
       });
-      return json(res,201,{id:Number(saved.lastInsertRowid),createdAt,total,paid,change,items:lines});
-    }catch(error){return json(res,409,{error:error.message})}
+      return json(res,201,{id:Number(saved.lastInsertRowid),createdAt,total,paid,change,externalRef,items:lines});
+    }catch(error){return json(res,409,{error:/unique/i.test(error.message)?'Nomor pesanan/resi ini sudah pernah dicatat':error.message})}
   }
   return json(res,404,{error:'Endpoint tidak ditemukan'});
 }

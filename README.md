@@ -26,12 +26,15 @@ Salin `.env.example` menjadi `.env`, lalu isi SMTP email pengirim. Contoh menggu
 - Menu terpisah untuk pilih produk, keranjang, dan tambah produk.
 - Cari dan filter produk berdasarkan kategori.
 - Tambah, edit, dan hapus produk, termasuk foto produk.
+- SKU internal berupa kode singkat berurutan yang dibuat otomatis; kombinasi nama produk, tipe motor, dan variasi yang sama ditolak agar tidak dobel. Tipe motor dan variasi benang bisa dipilih atau ditambahkan manual.
+- Simpan harga beli dan harga jual per produk/variasi. Laporan menghitung omzet, modal, dan laba kotor dari harga jual dikurangi harga beli; biaya/komisi platform belum dihitung.
 - Keranjang memeriksa ketersediaan stok.
 - Pembayaran tunai menerima nominal manual, menghitung kembalian, mengurangi stok, dan menyimpan transaksi secara atomik.
 - Resi transaksi bisa dicetak melalui dialog print browser.
 - Ringkasan penjualan hari ini dan peringatan stok menipis.
 - Foto diperkecil otomatis lalu disimpan di database SQLite.
-- Laporan penjualan berdasarkan periode tanggal.
+- Laporan penjualan berdasarkan periode tanggal, termasuk rekap jumlah terjual per SKU.
+- Nomor pesanan/resi eksternal dapat dicatat saat transaksi; nomor yang sama ditolak agar tidak terhitung ganda.
 - Cetak laporan dan cetak banyak resi terpilih sekaligus pada thermal 58 mm.
 - Ekspor daftar stok ke CSV.
 
