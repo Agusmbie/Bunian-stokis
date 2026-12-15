@@ -55,3 +55,26 @@ $('printReceipt').onclick=()=>{document.body.classList.add('print-receipt-mode')
 $('exportCsv').onclick=()=>{const rows=[['SKU','Nama Produk','Motor','Variasi benang','Kategori','Harga beli','Harga jual','Stok'],...products.map(p=>[p.sku,p.name,p.type||'',p.model||'',p.category,p.costPrice??'',p.price,p.stock])],csv=rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='stok-barang.csv';a.click();URL.revokeObjectURL(a.href)};$('export').onclick=()=>{const rows=products.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.sku||'—')+'</td><td>'+esc(p.name)+'</td><td>'+esc(p.type||'—')+'</td><td>'+esc(p.model||'—')+'</td><td>'+esc(p.category)+'</td><td>'+(p.costPrice===null?'—':money(p.costPrice))+'</td><td>'+money(p.price)+'</td><td>'+p.stock+'</td></tr>').join(''),paper=$('inventoryPrintPage');paper.innerHTML='<article class="inventory-print"><div class="inventory-print-brand"><img src="/assets/bunian-jokna-logo.png" alt=""><div><strong>'+esc(window.currentStoreName||'Bunian Jokna')+'</strong><div class="inventory-print-meta">Daftar stok barang · Dicetak '+esc(new Date().toLocaleString('id-ID'))+'</div></div></div><h1>Daftar Stok Barang</h1><p class="inventory-print-count">Jumlah produk: '+products.length+'</p><table><thead><tr><th>No.</th><th>SKU</th><th>Nama produk</th><th>Motor</th><th>Variasi benang</th><th>Kategori</th><th>Harga beli</th><th>Harga jual</th><th>Stok</th></tr></thead><tbody>'+ (rows||'<tr><td colspan="9">Belum ada produk</td></tr>') +'</tbody></table></article>';document.body.classList.add('print-inventory-mode');window.print()};
 window.startApp=()=>{cart={};refresh()};
 window.bootAuth();
+let deferredInstallPrompt=null;
+const installAppBtn=$('installAppBtn');
+const isStandalonePwa=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if(installAppBtn){
+  installAppBtn.hidden=isStandalonePwa();
+  installAppBtn.addEventListener('click',async()=>{
+    if(deferredInstallPrompt){
+      const promptEvent=deferredInstallPrompt;
+      deferredInstallPrompt=null;
+      await promptEvent.prompt();
+      const choice=await promptEvent.userChoice;
+      if(choice.outcome==='accepted')installAppBtn.hidden=true;
+      return;
+    }
+    if(/iPhone|iPad|iPod/i.test(navigator.userAgent)){
+      alert('Untuk memasang di iPhone: buka halaman ini di Safari, ketuk Bagikan, pilih Add to Home Screen, lalu Add.');
+      return;
+    }
+    alert('Buka menu Chrome (titik tiga), pilih Install app, lalu Install. Jangan pilih Buat pintasan.');
+  });
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstallPrompt=event});
+  window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;installAppBtn.hidden=true});
+}
