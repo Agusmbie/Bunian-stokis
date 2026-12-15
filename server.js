@@ -109,6 +109,7 @@ if (!transactionColumns.some(column => column.name === 'change_amount')) {
   raw.exec('ALTER TABLE transactions ADD COLUMN change_amount INTEGER NOT NULL DEFAULT 0');
 }
 if(!currentTransactionColumns.some(column=>column.name==='external_ref'))raw.exec("ALTER TABLE transactions ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");
+if(!currentTransactionColumns.some(column=>column.name==='discount'))raw.exec('ALTER TABLE transactions ADD COLUMN discount INTEGER NOT NULL DEFAULT 0');
 raw.exec("CREATE UNIQUE INDEX IF NOT EXISTS products_store_sku_unique ON products(store_id, sku COLLATE NOCASE) WHERE sku <> ''");
 raw.exec("CREATE UNIQUE INDEX IF NOT EXISTS transactions_store_external_ref_unique ON transactions(store_id, external_ref COLLATE NOCASE) WHERE external_ref <> ''");
 const productStores=raw.prepare('SELECT DISTINCT store_id FROM products WHERE store_id IS NOT NULL').all();for(const store of productStores){const rows=raw.prepare('SELECT id,sku FROM products WHERE store_id=? ORDER BY created_at,id').all(store.store_id);let max=rows.reduce((n,row)=>{const match=String(row.sku||'').match(/^P(\d+)$/);return match?Math.max(n,Number(match[1])):n},0);for(const row of rows){if(!/^P\d+$/.test(String(row.sku||''))){max++;raw.prepare('UPDATE products SET sku=? WHERE store_id=? AND id=?').run('P'+String(max).padStart(3,'0'),store.store_id,row.id)}}}
@@ -122,11 +123,11 @@ const databaseReady=USE_TURSO?(async()=>{await tursoClient.batch([
 "CREATE TABLE IF NOT EXISTS stores(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
 "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL UNIQUE,password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,store_id INTEGER REFERENCES stores(id))",
 "CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT NOT NULL DEFAULT '',cost_price INTEGER,category TEXT NOT NULL,type TEXT NOT NULL DEFAULT '',model TEXT NOT NULL DEFAULT '',emoji TEXT NOT NULL DEFAULT '📦',price INTEGER NOT NULL CHECK(price>=0),stock INTEGER NOT NULL CHECK(stock>=0),image TEXT,store_id INTEGER REFERENCES stores(id),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
-"CREATE TABLE IF NOT EXISTS transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,total INTEGER NOT NULL CHECK(total>=0),paid INTEGER NOT NULL DEFAULT 0,change_amount INTEGER NOT NULL DEFAULT 0,items_json TEXT NOT NULL,store_id INTEGER REFERENCES stores(id),external_ref TEXT NOT NULL DEFAULT '')",
+"CREATE TABLE IF NOT EXISTS transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,total INTEGER NOT NULL CHECK(total>=0),paid INTEGER NOT NULL DEFAULT 0,change_amount INTEGER NOT NULL DEFAULT 0,items_json TEXT NOT NULL,store_id INTEGER REFERENCES stores(id),external_ref TEXT NOT NULL DEFAULT '',discount INTEGER NOT NULL DEFAULT 0)",
 "CREATE TABLE IF NOT EXISTS auth_sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL)",
 "CREATE TABLE IF NOT EXISTS pending_registrations(email TEXT PRIMARY KEY,password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,store_name TEXT NOT NULL DEFAULT 'Toko',code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)",
 "CREATE TABLE IF NOT EXISTS password_resets(email TEXT PRIMARY KEY,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)"
-]) ;const productColumns=await tursoClient.execute('PRAGMA table_info(products)');if(!productColumns.rows.some(column=>column.name==='sku'))await tursoClient.execute("ALTER TABLE products ADD COLUMN sku TEXT NOT NULL DEFAULT ''");if(!productColumns.rows.some(column=>column.name==='cost_price'))await tursoClient.execute('ALTER TABLE products ADD COLUMN cost_price INTEGER');const transactionColumns=await tursoClient.execute('PRAGMA table_info(transactions)');if(!transactionColumns.rows.some(column=>column.name==='external_ref'))await tursoClient.execute("ALTER TABLE transactions ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");await tursoClient.execute("CREATE UNIQUE INDEX IF NOT EXISTS products_store_sku_unique ON products(store_id,sku COLLATE NOCASE) WHERE sku <> ''");await tursoClient.execute("CREATE UNIQUE INDEX IF NOT EXISTS transactions_store_external_ref_unique ON transactions(store_id,external_ref COLLATE NOCASE) WHERE external_ref <> ''");const productStores=await tursoClient.execute('SELECT DISTINCT store_id FROM products WHERE store_id IS NOT NULL');for(const store of productStores.rows){const rows=await tursoClient.execute({sql:'SELECT id,sku FROM products WHERE store_id=? ORDER BY created_at,id',args:[store.store_id]});let max=0;for(const row of rows.rows){const match=String(row.sku||'').match(/^P(\d+)$/);if(match)max=Math.max(max,Number(match[1]))}for(const row of rows.rows){if(!/^P\d+$/.test(String(row.sku||''))){max++;await tursoClient.execute({sql:'UPDATE products SET sku=? WHERE store_id=? AND id=?',args:['P'+String(max).padStart(3,'0'),store.store_id,row.id]})}}}})():Promise.resolve();
+]) ;const productColumns=await tursoClient.execute('PRAGMA table_info(products)');if(!productColumns.rows.some(column=>column.name==='sku'))await tursoClient.execute("ALTER TABLE products ADD COLUMN sku TEXT NOT NULL DEFAULT ''");if(!productColumns.rows.some(column=>column.name==='cost_price'))await tursoClient.execute('ALTER TABLE products ADD COLUMN cost_price INTEGER');const transactionColumns=await tursoClient.execute('PRAGMA table_info(transactions)');if(!transactionColumns.rows.some(column=>column.name==='external_ref'))await tursoClient.execute("ALTER TABLE transactions ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");if(!transactionColumns.rows.some(column=>column.name==='discount'))await tursoClient.execute('ALTER TABLE transactions ADD COLUMN discount INTEGER NOT NULL DEFAULT 0');await tursoClient.execute("CREATE UNIQUE INDEX IF NOT EXISTS products_store_sku_unique ON products(store_id,sku COLLATE NOCASE) WHERE sku <> ''");await tursoClient.execute("CREATE UNIQUE INDEX IF NOT EXISTS transactions_store_external_ref_unique ON transactions(store_id,external_ref COLLATE NOCASE) WHERE external_ref <> ''");const productStores=await tursoClient.execute('SELECT DISTINCT store_id FROM products WHERE store_id IS NOT NULL');for(const store of productStores.rows){const rows=await tursoClient.execute({sql:'SELECT id,sku FROM products WHERE store_id=? ORDER BY created_at,id',args:[store.store_id]});let max=0;for(const row of rows.rows){const match=String(row.sku||'').match(/^P(\d+)$/);if(match)max=Math.max(max,Number(match[1]))}for(const row of rows.rows){if(!/^P\d+$/.test(String(row.sku||''))){max++;await tursoClient.execute({sql:'UPDATE products SET sku=? WHERE store_id=? AND id=?',args:['P'+String(max).padStart(3,'0'),store.store_id,row.id]})}}}})():Promise.resolve();
 const initialProducts=[['p1','Kopi Arabika','Minuman','☕',18000,24],['p2','Roti Cokelat','Makanan','🥐',12000,4],['p3','Teh Lemon','Minuman','🍋',10000,18],['p4','Keripik Kentang','Camilan','🥔',9000,31],['p5','Susu Oat','Minuman','🥛',22000,3],['p6','Donat Gula','Makanan','🍩',8000,14],['p7','Air Mineral','Minuman','💧',5000,40],['p8','Brownies','Makanan','🍫',15000,9],['p9','Granola Bar','Camilan','🍪',11000,2]];
 const getProducts=db.prepare('SELECT id,name,sku,cost_price AS costPrice,category,type,model,emoji,price,stock,image FROM products WHERE store_id=? ORDER BY name COLLATE NOCASE');
 const productById=db.prepare('SELECT id,name,sku,cost_price AS costPrice,category,type,model,emoji,price,stock,image FROM products WHERE store_id=? AND id=?');
@@ -238,8 +239,8 @@ async function api(req,res,url) {
     const from=url.searchParams.get('from'),to=url.searchParams.get('to');
     const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00Z'));
     if(!validDate(from)||!validDate(to)||from>to)return json(res,400,{error:'Rentang tanggal tidak valid'});
-    const rows=await db.prepare("SELECT id,created_at AS createdAt,total,paid,change_amount AS change,items_json AS itemsJson,external_ref AS externalRef FROM transactions WHERE store_id=? AND date(created_at,'+7 hours') BETWEEN ? AND ? ORDER BY created_at DESC,id DESC").all(storeId,from,to);
-    return json(res,200,rows.map(row=>({id:Number(row.id),createdAt:row.createdAt,total:Number(row.total),paid:Number(row.paid),change:Number(row.change),externalRef:row.externalRef||'',items:JSON.parse(row.itemsJson)})));
+    const rows=await db.prepare("SELECT id,created_at AS createdAt,total,paid,change_amount AS change,discount,items_json AS itemsJson,external_ref AS externalRef FROM transactions WHERE store_id=? AND date(created_at,'+7 hours') BETWEEN ? AND ? ORDER BY created_at DESC,id DESC").all(storeId,from,to);
+    return json(res,200,rows.map(row=>({id:Number(row.id),createdAt:row.createdAt,total:Number(row.total),paid:Number(row.paid),change:Number(row.change),discount:Number(row.discount||0),externalRef:row.externalRef||'',items:JSON.parse(row.itemsJson)})));
   }
   if(url.pathname==='/api/summary'&&req.method==='GET'){
     const [summary,productCount,lowCount]=await Promise.all([dailySummary.get(storeId),scalar.get(storeId),lows.get(storeId)]);
@@ -264,9 +265,10 @@ async function api(req,res,url) {
     }
   }
   if(url.pathname==='/api/checkout'&&req.method==='POST'){
-    const body=await readBody(req),items=body.items,paid=Number(body.paid),externalRef=String(body.externalRef||'').trim().toUpperCase();
+    const body=await readBody(req),items=body.items,paid=Number(body.paid),discount=Number(body.discount||0),externalRef=String(body.externalRef||'').trim().toUpperCase();
     if(!items||typeof items!=='object'||Array.isArray(items)||!Object.keys(items).length)return json(res,400,{error:'Keranjang kosong'});
     if(!Number.isSafeInteger(paid)||paid<0)return json(res,400,{error:'Nominal pembayaran tidak valid'});
+    if(!Number.isSafeInteger(discount)||discount<0)return json(res,400,{error:'Nominal diskon tidak valid'});
     if(externalRef.length>100)return json(res,400,{error:'Nomor pesanan/resi maksimal 100 karakter'});
     if(externalRef&&await db.prepare('SELECT id FROM transactions WHERE store_id=? AND external_ref=? COLLATE NOCASE').get(storeId,externalRef))return json(res,409,{error:'Nomor pesanan/resi ini sudah pernah dicatat'});
     let total=0;const lines=[];
@@ -278,6 +280,8 @@ async function api(req,res,url) {
       if(Number(p.stock)<qty)return json(res,409,{error:'Stok '+p.name+' tidak mencukupi'});
       total+=Number(p.price)*qty;lines.push({id,name:p.name,sku:p.sku||'',type:p.type||'',model:p.model||'',price:Number(p.price),costPrice:p.costPrice===null||p.costPrice===undefined?null:Number(p.costPrice),qty});
     }
+    if(discount>total)return json(res,400,{error:'Diskon tidak boleh melebihi subtotal'});
+    total-=discount;
     if(paid<total)return json(res,400,{error:'Uang yang diterima kurang dari total belanja'});
     const change=paid-total,createdAt=new Date().toISOString();
     try{
@@ -286,21 +290,21 @@ async function api(req,res,url) {
           const result=await tx.prepare('UPDATE products SET stock=stock-? WHERE store_id=? AND id=? AND stock>=?').run(line.qty,storeId,line.id,line.qty);
           if(!result.changes)throw new Error('Stok berubah. Muat ulang lalu coba lagi.');
         }
-        return tx.prepare('INSERT INTO transactions(created_at,total,paid,change_amount,items_json,store_id,external_ref) VALUES(?,?,?,?,?,?,?)').run(createdAt,total,paid,change,JSON.stringify(lines),storeId,externalRef);
+        return tx.prepare('INSERT INTO transactions(created_at,total,paid,change_amount,items_json,store_id,external_ref,discount) VALUES(?,?,?,?,?,?,?,?)').run(createdAt,total,paid,change,JSON.stringify(lines),storeId,externalRef,discount);
       });
-      return json(res,201,{id:Number(saved.lastInsertRowid),createdAt,total,paid,change,externalRef,items:lines});
+      return json(res,201,{id:Number(saved.lastInsertRowid),createdAt,total,paid,change,discount,externalRef,items:lines});
     }catch(error){return json(res,409,{error:/unique/i.test(error.message)?'Nomor pesanan/resi ini sudah pernah dicatat':error.message})}
   }
   return json(res,404,{error:'Endpoint tidak ditemukan'});
 }
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png'};
 async function handleRequest(req,res){
  await databaseReady;
  let url=new URL(req.url,'http://localhost');
  if(url.pathname==='/api'&&url.searchParams.has('route')){const route=url.searchParams.get('route')||'';url.pathname='/api/'+route.replace(/^\/+|\/+$/g,'');url.searchParams.delete('route')}
  if(url.pathname.startsWith('/api/')){try{await api(req,res,url)}catch(error){if(!res.headersSent)json(res,500,{error:error.message||'Kesalahan server'})}return}
  let pathname;try{pathname=decodeURIComponent(url.pathname)}catch{return json(res,400,{error:'URL tidak valid'})}
- if(pathname==='/')pathname='/index.html';const allowedFiles=new Set(['/index.html','/app.js','/auth.js','/assets/bunian-jokna-logo.png']);if(!allowedFiles.has(pathname))return json(res,404,{error:'Berkas tidak ditemukan'});const file=path.join(ROOT,'public',pathname.replace(/^\/+/,''));
+ if(pathname==='/')pathname='/index.html';const allowedFiles=new Set(['/index.html','/app.js','/auth.js','/manifest.webmanifest','/service-worker.js','/assets/bunian-jokna-logo.png','/assets/pwa-icon-192.png','/assets/pwa-icon-512.png','/assets/apple-touch-icon.png']);if(!allowedFiles.has(pathname))return json(res,404,{error:'Berkas tidak ditemukan'});const file=path.join(ROOT,'public',pathname.replace(/^\/+/,''));
  fs.readFile(file,(error,content)=>{if(error){res.writeHead(404);return res.end('Not found')}res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(content)});
 }
 module.exports=handleRequest;

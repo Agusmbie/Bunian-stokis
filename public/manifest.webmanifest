@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Bunian Jokna - Kasir & Stok",
+  "short_name": "Bunian Stokis",
+  "description": "Aplikasi kasir dan stok Bunian Jokna",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f6f2",
+  "theme_color": "#246b50",
+  "icons": [
+    {
+      "src": "/assets/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
