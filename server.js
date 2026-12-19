@@ -278,7 +278,7 @@ async function api(req,res,url) {
       if(!p)return json(res,404,{error:'Produk tidak ditemukan'});
       if(p.costPrice===null||p.costPrice===undefined)return json(res,409,{error:'Isi harga beli produk ini dulu agar laporan laba akurat'});
       if(Number(p.stock)<qty)return json(res,409,{error:'Stok '+p.name+' tidak mencukupi'});
-      total+=Number(p.price)*qty;lines.push({id,name:p.name,sku:p.sku||'',type:p.type||'',model:p.model||'',price:Number(p.price),costPrice:p.costPrice===null||p.costPrice===undefined?null:Number(p.costPrice),qty});
+      total+=Number(p.price)*qty;lines.push({id,name:p.name,sku:p.sku||'',type:p.type||'',model:p.model||'',image:p.image||null,price:Number(p.price),costPrice:p.costPrice===null||p.costPrice===undefined?null:Number(p.costPrice),qty});
     }
     if(discount>total)return json(res,400,{error:'Diskon tidak boleh melebihi subtotal'});
     total-=discount;
